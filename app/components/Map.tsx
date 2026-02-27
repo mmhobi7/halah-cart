@@ -23,6 +23,14 @@ export interface CodeInput {
   note: string;
 }
 
+export interface HalalCart {
+  id: string;
+  lat: number;
+  lng: number;
+  name: string;
+  specialty: string;
+}
+
 // Default center
 export const DEFAULT_CENTER: L.LatLngExpression = [40.7128, -74.006]; // NYC
 export const DEFAULT_ZOOM = 13;
@@ -39,6 +47,22 @@ export const createMarkerIcon = (isNew: boolean = false) => {
     iconSize: [32, 32],
     iconAnchor: [16, 32],
     popupAnchor: [0, -32],
+  });
+};
+
+// Halal cart marker icon (orange food cart)
+export const createHalalCartIcon = () => {
+  return L.divIcon({
+    className: "halal-cart-marker",
+    html: `<div class="w-9 h-9 rounded-full bg-orange-500 border-4 border-white shadow-lg flex items-center justify-center">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h2v10h10V11h2c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-2 12H9V7h8v10z"/>
+        <path d="M7 9h10v2H7z"/>
+      </svg>
+    </div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36],
   });
 };
 
@@ -65,18 +89,22 @@ interface MapProps {
   mapCenter: L.LatLngExpression;
   userLocation: L.LatLngExpression | null;
   codes: Code[];
+  halalCarts: HalalCart[];
   formLocation: { lat: number; lng: number } | null;
   onMapClick: (lat: number, lng: number) => void;
   onMarkerClick: (code: Code) => void;
+  onHalalCartClick: (cart: HalalCart) => void;
 }
 
 export default function Map({
   mapCenter,
   userLocation,
   codes,
+  halalCarts,
   formLocation,
   onMapClick,
   onMarkerClick,
+  onHalalCartClick,
 }: MapProps) {
   return (
     <MapContainer
@@ -113,6 +141,18 @@ export default function Map({
           icon={createMarkerIcon()}
           eventHandlers={{
             click: () => onMarkerClick(code),
+          }}
+        />
+      ))}
+
+      {/* Halal cart markers */}
+      {halalCarts.map((cart) => (
+        <Marker
+          key={cart.id}
+          position={[cart.lat, cart.lng]}
+          icon={createHalalCartIcon()}
+          eventHandlers={{
+            click: () => onHalalCartClick(cart),
           }}
         />
       ))}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
-import type { Code, CodeInput } from "./components/Map";
+import type { Code, CodeInput, HalalCart } from "./components/Map";
 
 // Dynamically import the Map component to avoid SSR issues with Leaflet
 const Map = dynamic(() => import("./components/Map"), {
@@ -17,12 +17,73 @@ const Map = dynamic(() => import("./components/Map"), {
 // Default center as tuple to avoid Leaflet import
 const DEFAULT_CENTER: [number, number] = [40.7128, -74.006]; // NYC
 
+// Halal cart names and specialties
+const HALAL_CART_NAMES = [
+  "Sam's Halal",
+  "Mamoun's Street Food",
+  "Adel's Famous",
+  "NY Halal Grill",
+  "Crown Fried Chicken",
+  "Royal Grill",
+  "Sammy's Halal",
+  "King of Falafel",
+  "Shawarma Spot",
+  "Halal Bros",
+  "Famous Halal Cart",
+  "Ali's Food Cart",
+  "Baba's Gyro",
+  "Street Corner Halal",
+  "Midnight Halal",
+];
+
+const HALAL_SPECIALTIES = [
+  "Chicken over Rice",
+  "Lamb Gyro",
+  "Falafel over Rice",
+  "Chicken Gyro",
+  "Combo Platter",
+  "Falafel Sandwich",
+  "Lamb over Rice",
+  "Chicken & Lamb Combo",
+  "Cheeseburger",
+  "Hot Dogs",
+  "Biryani",
+  "Shawarma Plate",
+];
+
+// Generate random halal carts near a location
+function generateRandomHalalCarts(centerLat: number, centerLng: number, count: number = 5): HalalCart[] {
+  const carts: HalalCart[] = [];
+  
+  for (let i = 0; i < count; i++) {
+    // Random offset within ~1km radius
+    // Approximately 0.009 degrees = 1km
+    const latOffset = (Math.random() - 0.5) * 0.018;
+    const lngOffset = (Math.random() - 0.5) * 0.018;
+    
+    const name = HALAL_CART_NAMES[Math.floor(Math.random() * HALAL_CART_NAMES.length)];
+    const specialty = HALAL_SPECIALTIES[Math.floor(Math.random() * HALAL_SPECIALTIES.length)];
+    
+    carts.push({
+      id: `halal-${Date.now()}-${i}`,
+      lat: centerLat + latOffset,
+      lng: centerLng + lngOffset,
+      name,
+      specialty,
+    });
+  }
+  
+  return carts;
+}
+
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [mapCenter, setMapCenter] = useState<[number, number]>(DEFAULT_CENTER);
   const [codes, setCodes] = useState<Code[]>([]);
+  const [halalCarts, setHalalCarts] = useState<HalalCart[]>([]);
   const [selectedCode, setSelectedCode] = useState<Code | null>(null);
+  const [selectedHalalCart, setSelectedHalalCart] = useState<HalalCart | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [formLocation, setFormLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -71,14 +132,17 @@ export default function Home() {
           setUserLocation(location);
           setMapCenter(location);
           fetchCodes(latitude, longitude);
+          // Generate some random halal carts near user
+          setHalalCarts(generateRandomHalalCarts(latitude, longitude, 6));
           setIsLoading(false);
         },
         (error) => {
           console.error("Geolocation error:", error);
           setGeoError("Location access denied. Search for an address to get started.");
           setIsLoading(false);
-          // Still fetch codes at default location
+          // Still fetch codes at default location and generate halal carts there
           fetchCodes(40.7128, -74.006);
+          setHalalCarts(generateRandomHalalCarts(40.7128, -74.006, 6));
         },
         { timeout: 10000, enableHighAccuracy: false }
       );
@@ -86,6 +150,7 @@ export default function Home() {
       setGeoError("Geolocation not supported. Search for an address to get started.");
       setIsLoading(false);
       fetchCodes(40.7128, -74.006);
+      setHalalCarts(generateRandomHalalCarts(40.7128, -74.006, 6));
     }
   }, [mounted, fetchCodes]);
 
@@ -116,6 +181,8 @@ export default function Home() {
         const lngNum = parseFloat(lon);
         setMapCenter([latNum, lngNum]);
         fetchCodes(latNum, lngNum);
+        // Generate new halal carts for this area
+        setHalalCarts(generateRandomHalalCarts(latNum, lngNum, 6));
       } else {
         alert("Address not found. Try a different search or tap the map to set a location.");
       }
@@ -166,6 +233,7 @@ export default function Home() {
     
     setShowForm(true);
     setSelectedCode(null);
+    setSelectedHalalCart(null);
   }, [reverseGeocode]);
 
   // Handle form submission
@@ -228,6 +296,7 @@ export default function Home() {
   const handleAddClick = useCallback(() => {
     setShowForm(true);
     setSelectedCode(null);
+    setSelectedHalalCart(null);
     // Use current map center as default location
     const lat = mapCenter[0];
     const lng = mapCenter[1];
@@ -241,8 +310,30 @@ export default function Home() {
   // Handle marker click
   const handleMarkerClick = useCallback((code: Code) => {
     setSelectedCode(code);
+    setSelectedHalalCart(null);
     setShowForm(false);
   }, []);
+
+  // Handle halal cart click
+  const handleHalalCartClick = useCallback((cart: HalalCart) => {
+    setSelectedHalalCart(cart);
+    setSelectedCode(null);
+    setShowForm(false);
+  }, []);
+
+  // Spawn more halal carts
+  const spawnMoreHalalCarts = () => {
+    const lat = mapCenter[0];
+    const lng = mapCenter[1];
+    const newCarts = generateRandomHalalCarts(lat, lng, 5);
+    setHalalCarts(prev => [...prev, ...newCarts]);
+  };
+
+  // Clear halal carts
+  const clearHalalCarts = () => {
+    setHalalCarts([]);
+    setSelectedHalalCart(null);
+  };
 
   if (!mounted) {
     return (
@@ -286,14 +377,40 @@ export default function Home() {
         )}
       </div>
 
+      {/* Halal cart controls */}
+      <div className="absolute top-20 left-4 z-[1000] flex flex-col gap-2">
+        <div className="bg-white rounded-xl shadow-lg p-3">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-4 h-4 rounded-full bg-orange-500"></div>
+            <span className="text-sm font-medium text-gray-700">Halal Carts: {halalCarts.length}</span>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={spawnMoreHalalCarts}
+              className="flex-1 px-3 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600 transition-colors"
+            >
+              + Add More
+            </button>
+            <button
+              onClick={clearHalalCarts}
+              className="px-3 py-2 bg-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-300 transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Map */}
       <Map
         mapCenter={mapCenter}
         userLocation={userLocation}
         codes={codes}
+        halalCarts={halalCarts}
         formLocation={formLocation}
         onMapClick={handleMapClick}
         onMarkerClick={handleMarkerClick}
+        onHalalCartClick={handleHalalCartClick}
       />
 
       {/* Floating add button */}
@@ -309,7 +426,7 @@ export default function Home() {
 
       {/* Bottom sheet */}
       <div className="absolute bottom-0 left-0 right-0 z-[1000]">
-        {(selectedCode || showForm) && (
+        {(selectedCode || selectedHalalCart || showForm) && (
           <div className="animate-slide-up bg-white rounded-t-2xl shadow-2xl max-h-[50vh] overflow-hidden">
             {/* Handle bar */}
             <div className="flex justify-center pt-3 pb-1">
@@ -321,6 +438,7 @@ export default function Home() {
               <button
                 onClick={() => {
                   setSelectedCode(null);
+                  setSelectedHalalCart(null);
                   setShowForm(false);
                   setFormLocation(null);
                 }}
@@ -354,6 +472,35 @@ export default function Home() {
                       </button>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* View Halal Cart */}
+              {selectedHalalCart && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-orange-500 flex items-center justify-center">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h2v10h10V11h2c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-2 12H9V7h8v10z"/>
+                        <path d="M7 9h10v2H7z"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-semibold text-gray-900">{selectedHalalCart.name}</h2>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                        Halal Cart
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-orange-50 border border-orange-200 rounded-xl p-4">
+                    <p className="text-sm text-orange-600 font-medium mb-1">Specialty</p>
+                    <p className="text-xl font-bold text-orange-900">{selectedHalalCart.specialty}</p>
+                  </div>
+
+                  <p className="text-sm text-gray-500">
+                    📍 Located nearby. Look for the yellow cart with the halal sign!
+                  </p>
                 </div>
               )}
 
@@ -415,7 +562,7 @@ export default function Home() {
         )}
 
         {/* Empty state - show hint when nothing is selected */}
-        {!selectedCode && !showForm && codes.length === 0 && !isLoading && (
+        {!selectedCode && !selectedHalalCart && !showForm && codes.length === 0 && !isLoading && (
           <div className="bg-white rounded-t-2xl shadow-lg p-4 text-center">
             <p className="text-gray-500">No codes found nearby.</p>
             <p className="text-sm text-gray-400 mt-1">Tap the + button to add one!</p>
