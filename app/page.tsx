@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import dynamic from "next/dynamic";
-import type { Code, CodeInput, HalalCart } from "./components/Map";
+import type { Code, CodeInput, HalalCart, RandomGateCode } from "./components/Map";
 
 // Dynamically import the Map component to avoid SSR issues with Leaflet
 const Map = dynamic(() => import("./components/Map"), {
@@ -51,13 +51,24 @@ const HALAL_SPECIALTIES = [
   "Shawarma Plate",
 ];
 
+// Street names for generating random addresses
+const STREET_NAMES = [
+  "Main St", "Broadway", "5th Ave", "Park Ave", "Lexington Ave",
+  "Madison Ave", "W 42nd St", "W 34th St", "Wall St", "Canal St",
+  "Delancey St", "Houston St", "Bedford Ave", "Nostrand Ave", "Flatbush Ave",
+  "Atlantic Ave", "Queens Blvd", "Roosevelt Ave", "Steinway St", "Jamaica Ave",
+  "Kings Hwy", "Ocean Pkwy", "E 14th St", "E 23rd St", "E 86th St",
+];
+
+// Gate code types
+const GATE_CODE_TYPES = ['gate', 'door', 'lobby', 'elevator'] as const;
+
 // Generate random halal carts near a location
 function generateRandomHalalCarts(centerLat: number, centerLng: number, count: number = 5): HalalCart[] {
   const carts: HalalCart[] = [];
   
   for (let i = 0; i < count; i++) {
     // Random offset within ~1km radius
-    // Approximately 0.009 degrees = 1km
     const latOffset = (Math.random() - 0.5) * 0.018;
     const lngOffset = (Math.random() - 0.5) * 0.018;
     
@@ -76,14 +87,45 @@ function generateRandomHalalCarts(centerLat: number, centerLng: number, count: n
   return carts;
 }
 
+// Generate random gate codes near a location
+function generateRandomGateCodes(centerLat: number, centerLng: number, count: number = 5): RandomGateCode[] {
+  const gateCodes: RandomGateCode[] = [];
+  
+  for (let i = 0; i < count; i++) {
+    // Random offset within ~800m radius (slightly smaller than halal carts)
+    const latOffset = (Math.random() - 0.5) * 0.014;
+    const lngOffset = (Math.random() - 0.5) * 0.014;
+    
+    const streetNum = Math.floor(Math.random() * 900) + 1;
+    const street = STREET_NAMES[Math.floor(Math.random() * STREET_NAMES.length)];
+    const type = GATE_CODE_TYPES[Math.floor(Math.random() * GATE_CODE_TYPES.length)];
+    
+    // Generate random 4-digit code
+    const code = Math.floor(1000 + Math.random() * 9000).toString();
+    
+    gateCodes.push({
+      id: `gate-${Date.now()}-${i}`,
+      lat: centerLat + latOffset,
+      lng: centerLng + lngOffset,
+      address: `${streetNum} ${street}`,
+      code,
+      type,
+    });
+  }
+  
+  return gateCodes;
+}
+
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [mapCenter, setMapCenter] = useState<[number, number]>(DEFAULT_CENTER);
   const [codes, setCodes] = useState<Code[]>([]);
   const [halalCarts, setHalalCarts] = useState<HalalCart[]>([]);
+  const [randomGateCodes, setRandomGateCodes] = useState<RandomGateCode[]>([]);
   const [selectedCode, setSelectedCode] = useState<Code | null>(null);
   const [selectedHalalCart, setSelectedHalalCart] = useState<HalalCart | null>(null);
+  const [selectedRandomGateCode, setSelectedRandomGateCode] = useState<RandomGateCode | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [formLocation, setFormLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -132,17 +174,19 @@ export default function Home() {
           setUserLocation(location);
           setMapCenter(location);
           fetchCodes(latitude, longitude);
-          // Generate some random halal carts near user
+          // Generate some random halal carts and gate codes near user
           setHalalCarts(generateRandomHalalCarts(latitude, longitude, 6));
+          setRandomGateCodes(generateRandomGateCodes(latitude, longitude, 5));
           setIsLoading(false);
         },
         (error) => {
           console.error("Geolocation error:", error);
           setGeoError("Location access denied. Search for an address to get started.");
           setIsLoading(false);
-          // Still fetch codes at default location and generate halal carts there
+          // Still fetch codes at default location and generate random items
           fetchCodes(40.7128, -74.006);
           setHalalCarts(generateRandomHalalCarts(40.7128, -74.006, 6));
+          setRandomGateCodes(generateRandomGateCodes(40.7128, -74.006, 5));
         },
         { timeout: 10000, enableHighAccuracy: false }
       );
@@ -151,6 +195,7 @@ export default function Home() {
       setIsLoading(false);
       fetchCodes(40.7128, -74.006);
       setHalalCarts(generateRandomHalalCarts(40.7128, -74.006, 6));
+      setRandomGateCodes(generateRandomGateCodes(40.7128, -74.006, 5));
     }
   }, [mounted, fetchCodes]);
 
@@ -181,8 +226,9 @@ export default function Home() {
         const lngNum = parseFloat(lon);
         setMapCenter([latNum, lngNum]);
         fetchCodes(latNum, lngNum);
-        // Generate new halal carts for this area
+        // Generate new random items for this area
         setHalalCarts(generateRandomHalalCarts(latNum, lngNum, 6));
+        setRandomGateCodes(generateRandomGateCodes(latNum, lngNum, 5));
       } else {
         alert("Address not found. Try a different search or tap the map to set a location.");
       }
@@ -234,6 +280,7 @@ export default function Home() {
     setShowForm(true);
     setSelectedCode(null);
     setSelectedHalalCart(null);
+    setSelectedRandomGateCode(null);
   }, [reverseGeocode]);
 
   // Handle form submission
@@ -297,6 +344,7 @@ export default function Home() {
     setShowForm(true);
     setSelectedCode(null);
     setSelectedHalalCart(null);
+    setSelectedRandomGateCode(null);
     // Use current map center as default location
     const lat = mapCenter[0];
     const lng = mapCenter[1];
@@ -311,6 +359,7 @@ export default function Home() {
   const handleMarkerClick = useCallback((code: Code) => {
     setSelectedCode(code);
     setSelectedHalalCart(null);
+    setSelectedRandomGateCode(null);
     setShowForm(false);
   }, []);
 
@@ -318,6 +367,15 @@ export default function Home() {
   const handleHalalCartClick = useCallback((cart: HalalCart) => {
     setSelectedHalalCart(cart);
     setSelectedCode(null);
+    setSelectedRandomGateCode(null);
+    setShowForm(false);
+  }, []);
+
+  // Handle random gate code click
+  const handleRandomGateCodeClick = useCallback((gateCode: RandomGateCode) => {
+    setSelectedRandomGateCode(gateCode);
+    setSelectedCode(null);
+    setSelectedHalalCart(null);
     setShowForm(false);
   }, []);
 
@@ -333,6 +391,20 @@ export default function Home() {
   const clearHalalCarts = () => {
     setHalalCarts([]);
     setSelectedHalalCart(null);
+  };
+
+  // Spawn more random gate codes
+  const spawnMoreGateCodes = () => {
+    const lat = mapCenter[0];
+    const lng = mapCenter[1];
+    const newGateCodes = generateRandomGateCodes(lat, lng, 5);
+    setRandomGateCodes(prev => [...prev, ...newGateCodes]);
+  };
+
+  // Clear random gate codes
+  const clearGateCodes = () => {
+    setRandomGateCodes([]);
+    setSelectedRandomGateCode(null);
   };
 
   if (!mounted) {
@@ -377,8 +449,9 @@ export default function Home() {
         )}
       </div>
 
-      {/* Halal cart controls */}
-      <div className="absolute top-20 left-4 z-[1000] flex flex-col gap-2">
+      {/* Halal cart & Gate code controls */}
+      <div className="absolute top-20 left-4 z-[1000] flex flex-col gap-2 max-w-[200px]">
+        {/* Halal Carts Panel */}
         <div className="bg-white rounded-xl shadow-lg p-3">
           <div className="flex items-center gap-2 mb-2">
             <div className="w-4 h-4 rounded-full bg-orange-500"></div>
@@ -387,13 +460,35 @@ export default function Home() {
           <div className="flex gap-2">
             <button
               onClick={spawnMoreHalalCarts}
-              className="flex-1 px-3 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600 transition-colors"
+              className="flex-1 px-3 py-2 bg-orange-500 text-white text-xs font-medium rounded-lg hover:bg-orange-600 transition-colors"
             >
-              + Add More
+              + Add
             </button>
             <button
               onClick={clearHalalCarts}
-              className="px-3 py-2 bg-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-300 transition-colors"
+              className="px-3 py-2 bg-gray-200 text-gray-700 text-xs font-medium rounded-lg hover:bg-gray-300 transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        {/* Gate Codes Panel */}
+        <div className="bg-white rounded-xl shadow-lg p-3">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-4 h-4 rounded-full bg-purple-600"></div>
+            <span className="text-sm font-medium text-gray-700">Gate Codes: {randomGateCodes.length}</span>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={spawnMoreGateCodes}
+              className="flex-1 px-3 py-2 bg-purple-600 text-white text-xs font-medium rounded-lg hover:bg-purple-700 transition-colors"
+            >
+              + Add
+            </button>
+            <button
+              onClick={clearGateCodes}
+              className="px-3 py-2 bg-gray-200 text-gray-700 text-xs font-medium rounded-lg hover:bg-gray-300 transition-colors"
             >
               Clear
             </button>
@@ -407,10 +502,12 @@ export default function Home() {
         userLocation={userLocation}
         codes={codes}
         halalCarts={halalCarts}
+        randomGateCodes={randomGateCodes}
         formLocation={formLocation}
         onMapClick={handleMapClick}
         onMarkerClick={handleMarkerClick}
         onHalalCartClick={handleHalalCartClick}
+        onRandomGateCodeClick={handleRandomGateCodeClick}
       />
 
       {/* Floating add button */}
@@ -426,7 +523,7 @@ export default function Home() {
 
       {/* Bottom sheet */}
       <div className="absolute bottom-0 left-0 right-0 z-[1000]">
-        {(selectedCode || selectedHalalCart || showForm) && (
+        {(selectedCode || selectedHalalCart || selectedRandomGateCode || showForm) && (
           <div className="animate-slide-up bg-white rounded-t-2xl shadow-2xl max-h-[50vh] overflow-hidden">
             {/* Handle bar */}
             <div className="flex justify-center pt-3 pb-1">
@@ -439,6 +536,7 @@ export default function Home() {
                 onClick={() => {
                   setSelectedCode(null);
                   setSelectedHalalCart(null);
+                  setSelectedRandomGateCode(null);
                   setShowForm(false);
                   setFormLocation(null);
                 }}
@@ -504,6 +602,42 @@ export default function Home() {
                 </div>
               )}
 
+              {/* View Random Gate Code */}
+              {selectedRandomGateCode && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-purple-600 flex items-center justify-center">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-white" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-semibold text-gray-900 pr-8">{selectedRandomGateCode.address}</h2>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 capitalize">
+                        {selectedRandomGateCode.type}
+                      </span>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
+                    <p className="text-sm text-purple-600 font-medium mb-1">Access Code</p>
+                    <div className="flex items-center justify-between gap-4">
+                      <code className="text-3xl font-bold text-purple-900 tracking-widest">{selectedRandomGateCode.code}</code>
+                      <button
+                        onClick={() => copyCode(selectedRandomGateCode.code)}
+                        className="px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 transition-colors whitespace-nowrap"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-gray-400">
+                    ℹ️ This is a randomly generated code for demonstration purposes.
+                  </p>
+                </div>
+              )}
+
               {/* Submit Form */}
               {showForm && (
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -562,7 +696,7 @@ export default function Home() {
         )}
 
         {/* Empty state - show hint when nothing is selected */}
-        {!selectedCode && !selectedHalalCart && !showForm && codes.length === 0 && !isLoading && (
+        {!selectedCode && !selectedHalalCart && !selectedRandomGateCode && !showForm && codes.length === 0 && !isLoading && (
           <div className="bg-white rounded-t-2xl shadow-lg p-4 text-center">
             <p className="text-gray-500">No codes found nearby.</p>
             <p className="text-sm text-gray-400 mt-1">Tap the + button to add one!</p>

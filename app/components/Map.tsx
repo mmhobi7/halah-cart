@@ -31,6 +31,15 @@ export interface HalalCart {
   specialty: string;
 }
 
+export interface RandomGateCode {
+  id: string;
+  lat: number;
+  lng: number;
+  address: string;
+  code: string;
+  type: 'gate' | 'door' | 'lobby' | 'elevator';
+}
+
 // Default center
 export const DEFAULT_CENTER: L.LatLngExpression = [40.7128, -74.006]; // NYC
 export const DEFAULT_ZOOM = 13;
@@ -66,6 +75,21 @@ export const createHalalCartIcon = () => {
   });
 };
 
+// Gate code marker icon (purple gate/building)
+export const createGateCodeIcon = () => {
+  return L.divIcon({
+    className: "gate-code-marker",
+    html: `<div class="w-8 h-8 rounded-full bg-purple-600 border-4 border-white shadow-lg flex items-center justify-center">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-white" viewBox="0 0 20 20" fill="currentColor">
+        <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/>
+      </svg>
+    </div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -32],
+  });
+};
+
 // Map click handler component
 function MapClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
   useMapEvents({
@@ -90,10 +114,12 @@ interface MapProps {
   userLocation: L.LatLngExpression | null;
   codes: Code[];
   halalCarts: HalalCart[];
+  randomGateCodes: RandomGateCode[];
   formLocation: { lat: number; lng: number } | null;
   onMapClick: (lat: number, lng: number) => void;
   onMarkerClick: (code: Code) => void;
   onHalalCartClick: (cart: HalalCart) => void;
+  onRandomGateCodeClick: (gateCode: RandomGateCode) => void;
 }
 
 export default function Map({
@@ -101,10 +127,12 @@ export default function Map({
   userLocation,
   codes,
   halalCarts,
+  randomGateCodes,
   formLocation,
   onMapClick,
   onMarkerClick,
   onHalalCartClick,
+  onRandomGateCodeClick,
 }: MapProps) {
   return (
     <MapContainer
@@ -153,6 +181,18 @@ export default function Map({
           icon={createHalalCartIcon()}
           eventHandlers={{
             click: () => onHalalCartClick(cart),
+          }}
+        />
+      ))}
+
+      {/* Random gate code markers */}
+      {randomGateCodes.map((gateCode) => (
+        <Marker
+          key={gateCode.id}
+          position={[gateCode.lat, gateCode.lng]}
+          icon={createGateCodeIcon()}
+          eventHandlers={{
+            click: () => onRandomGateCodeClick(gateCode),
           }}
         />
       ))}
