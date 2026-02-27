@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useState, useCallback, useRef } from "react";
+import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+
+// Types
+export interface Code {
+  id: number;
+  lat: number;
+  lng: number;
+  address: string;
+  code: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CodeInput {
+  lat: number;
+  lng: number;
+  address: string;
+  code: string;
+  note: string;
+}
+
+// Default center
+export const DEFAULT_CENTER: L.LatLngExpression = [40.7128, -74.006]; // NYC
+export const DEFAULT_ZOOM = 13;
+
+// Custom marker icon
+export const createMarkerIcon = (isNew: boolean = false) => {
+  return L.divIcon({
+    className: "custom-marker",
+    html: `<div class="w-8 h-8 rounded-full ${isNew ? "bg-green-500" : "bg-blue-500"} border-4 border-white shadow-lg flex items-center justify-center">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-white" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd" />
+      </svg>
+    </div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -32],
+  });
+};
+
+// Map click handler component
+function MapClickHandler({ onMapClick }: { onMapClick: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onMapClick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+// Map position updater
+function MapUpdater({ center }: { center: L.LatLngExpression }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center);
+  }, [center, map]);
+  return null;
+}
+
+interface MapProps {
+  mapCenter: L.LatLngExpression;
+  userLocation: L.LatLngExpression | null;
+  codes: Code[];
+  formLocation: { lat: number; lng: number } | null;
+  onMapClick: (lat: number, lng: number) => void;
+  onMarkerClick: (code: Code) => void;
+}
+
+export default function Map({
+  mapCenter,
+  userLocation,
+  codes,
+  formLocation,
+  onMapClick,
+  onMarkerClick,
+}: MapProps) {
+  return (
+    <MapContainer
+      center={mapCenter}
+      zoom={DEFAULT_ZOOM}
+      className="h-full w-full"
+      zoomControl={false}
+    >
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      <MapUpdater center={mapCenter} />
+      <MapClickHandler onMapClick={onMapClick} />
+      
+      {/* User location marker */}
+      {userLocation && (
+        <Marker
+          position={userLocation}
+          icon={L.divIcon({
+            className: "user-location",
+            html: `<div class="w-4 h-4 bg-blue-400 rounded-full border-2 border-white shadow-lg"></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8],
+          })}
+        />
+      )}
+
+      {/* Code markers */}
+      {codes.map((code) => (
+        <Marker
+          key={code.id}
+          position={[code.lat, code.lng]}
+          icon={createMarkerIcon()}
+          eventHandlers={{
+            click: () => onMarkerClick(code),
+          }}
+        />
+      ))}
+
+      {/* Form location marker */}
+      {formLocation && (
+        <Marker
+          position={[formLocation.lat, formLocation.lng]}
+          icon={createMarkerIcon(true)}
+        />
+      )}
+    </MapContainer>
+  );
+}
